@@ -31,9 +31,7 @@ theme_set(theme_minimal(base_size = 12))
 co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")   # one colour per company, used in every figure
 ```
 
-# Executive summary {-}
-
-*(Member 5, max 150 words.)*
+# Executive summary
 
 # Industry and company background
 
@@ -43,10 +41,10 @@ Philippine telecommunications was a two-player market for most of our sample per
 
 Several structural shifts shaped the industry between 2016 and 2025:
 
-- **From voice and SMS to data.** Mobile data is now the core product. In 2025, mobile data made up 87% of Globe's mobile service revenues and wireless data about 91% of PLDT's wireless consumer revenues (Daily Guardian, 2026; PLDT Inc., 2026). Both firms invested heavily in fibre-to-the-home, 4G/LTE and 5G networks, keeping the sector very capital-intensive.
-- **Tower sales and asset-light networks.** In 2022 both companies sold most of their passive tower infrastructure to independent tower companies. PLDT sold 5,907 towers to edotco and EdgePoint for ₱77 billion under a 10-year sale-and-leaseback (Philstar.com, 2022); Globe agreed to sell 5,709 towers to Frontier Tower Associates and MIESCOR Infrastructure Development for ₱71 billion (Inquirer.net, 2022a). The proceeds funded capital spending and reduced debt.
-- **Regulation.** The amended Public Service Act (Republic Act No. 11659, 2022) reclassified telecommunications so that foreign investors may own up to 100% of a telco, and the SIM Registration Act (Republic Act No. 11934, 2022) required all SIMs to be registered, which removed many inactive prepaid subscriptions (Republic of the Philippines, 2022a, 2022b).
-- **Diversification into digital finance.** Both groups now hold stakes in large e-wallet and digital banking businesses: Globe in Mynt (GCash) and PLDT in Maya. These businesses increasingly affect group earnings.
+- **From voice and SMS to data**: Mobile data is now the core product. In 2025, mobile data made up 87% of Globe's mobile service revenues and wireless data about 91% of PLDT's wireless consumer revenues (Daily Guardian, 2026; PLDT Inc., 2026). Both firms invested heavily in fibre-to-the-home, 4G/LTE and 5G networks, keeping the sector very capital-intensive.
+- **Tower sales and asset-light networks:** In 2022 both companies sold most of their passive tower infrastructure to independent tower companies. PLDT sold 5,907 towers to edotco and EdgePoint for ₱77 billion under a 10-year sale-and-leaseback (Philstar.com, 2022); Globe agreed to sell 5,709 towers to Frontier Tower Associates and MIESCOR Infrastructure Development for ₱71 billion (Inquirer.net, 2022a). The proceeds funded capital spending and reduced debt.
+- **Regulation:** The amended Public Service Act (Republic Act No. 11659, 2022) reclassified telecommunications so that foreign investors may own up to 100% of a telco, and the SIM Registration Act (Republic Act No. 11934, 2022) required all SIMs to be registered, which removed many inactive prepaid subscriptions (Republic of the Philippines, 2022a, 2022b).
+- **Diversification into digital finance:** Both groups now hold stakes in large e-wallet and digital banking businesses: Globe in Mynt (GCash) and PLDT in Maya. These businesses increasingly affect group earnings.
 
 Because the two firms sell similar products to the same customers, under the same regulator and macroeconomic conditions, they form a natural pair for comparing return dynamics and volatility.
 
@@ -202,14 +200,12 @@ kable(gaps,  caption = "Table 3. Gaps of more than five calendar days between tr
 kable(jumps, caption = "Table 4. Five largest one-day moves per company (dividend-adjusted)")
 ```
 
-**How data issues were handled.**
+**Data issues**
 
-- **Duplicate records.** The raw PSE Edge download contained 121 exact duplicate records (110 dates) per stock. Each was an identical copy of the same day's record, so one copy was kept; Table 2 confirms no duplicate dates remain.
-- **Non-trading days.** Weekends and PSE holidays are not in the data. They are not missing observations, and we do not fill them in. The longer gaps in Table 3 are year-end and Holy Week holidays. The two-day trading suspension at the start of the COVID-19 lockdown in March 2020 appears as a short gap. The last trading day in the sample is 29 December 2025, as 30 December (Rizal Day) and 31 December were market holidays.
-- **Missing values.** There are no missing or zero prices and no rows where the high is below the open or close. Had there been any, we would drop the day rather than fill it forward, since filling forward creates artificial zero returns and understates volatility.
-- **Aligning the two companies.** We keep only dates on which both stocks have a valid price, so both return series cover the same days. Both series have exactly the same trading dates, so this step drops nothing.
-- **Large moves.** We checked the largest one-day moves (Table 4) against news. They are real market events, not data errors, so we keep them. PLDT fell about 18% on 29 February 2016, its largest drop at the time, after it cut its profit outlook and announced a strategy reset (Inquirer.net, 2016a; Philstar.com, 2016); it rebounded about 11% two weeks later. It fell about 19% on 19 December 2022 after disclosing a ₱48-billion budget overrun (Inquirer.net, 2022b). Globe rose about 29% over 25–26 August 2021 in a rally of telecom stocks driven by the growth of their fintech units, GCash and Maya (ABS-CBN News, 2021b). Several other large moves fall in March–April 2020, at the start of the COVID-19 lockdown. Removing such days would hide exactly the volatility the GARCH models are meant to capture.
-- **Volume.** PSE Edge reports the peso value traded rather than the number of shares. Trading volume is not used in the models.
+- **Duplicate records**: The raw PSE Edge download contained 121 exact duplicate records (110 dates) per stock. Each was an identical copy of the same day's record, so one copy was kept.
+- **Non-trading days**: Weekends and PSE holidays are not in the data. They are not missing observations, and we do not fill them in. The longer gaps in Table 3 are year-end and Holy Week holidays. The two-day trading suspension at the start of the COVID-19 lockdown in March 2020 appears as a short gap. The last trading day in the sample is 29 December 2025, as 30 December (Rizal Day) and 31 December were market holidays.
+- **Large moves**: We checked the largest one-day moves (Table 4) against news. They are real market events, not data errors, so we keep them. PLDT fell about 18% on 29 February 2016, its largest drop at the time, after it cut its profit outlook and announced a strategy reset (Inquirer.net, 2016a; Philstar.com, 2016); it rebounded about 11% two weeks later. It fell about 19% on 19 December 2022 after disclosing a ₱48-billion budget overrun (Inquirer.net, 2022b). Globe rose about 29% over 25–26 August 2021 in a rally of telecom stocks driven by the growth of their fintech units, GCash and Maya (ABS-CBN News, 2021b). Several other large moves fall in March–April 2020, at the start of the COVID-19 lockdown. Removing such days would hide exactly the volatility the GARCH models are meant to capture.
+- **Volume**: PSE Edge reports the peso value traded rather than the number of shares. Trading volume is not used in the models.
 
 ```{r clean-data}
 prices <- raw %>%
@@ -287,25 +283,15 @@ chg <- setNames(price_summary[["Total change (%)"]], price_summary$Company)
 
 Figure 1 shows each company's dividend-adjusted price on its own scale, and Figure 2 rebases both to 100 so their paths can be compared directly. Over the decade, PLDT's dividend-adjusted price changed by `r round(chg[["PLDT"]], 1)`% and Globe's by `r round(chg[["Globe"]], 1)`%. Both series trend and wander for long stretches rather than returning to a fixed level, which suggests that prices are not stationary. Both stocks fell sharply in early 2020 as COVID-19 hit, and PLDT shows the sharp drop of December 2022. These features motivate the next section's move from prices to log returns.
 
-*(Member 1 hand-off: `prices` is a data frame and `px` an xts object with the aligned dividend-adjusted closes of both companies, also saved as `data/PLDT_GLOBE_dividend_adjusted_close_aligned_2016-2025.csv`. The returns section starts from these.)*
-
 # Returns and stationarity
-
-*(Member 2)*
 
 # ARIMA modelling of log returns
 
-*(Member 3)*
-
 # GARCH modelling and volatility forecasting
-
-*(Member 4)*
 
 # Comparative analysis, limitations and conclusion
 
-*(Member 5)*
-
-# References {-}
+# References
 
 ABS-CBN News. (2021a, June 16). *DITO says 1 million subscribers milestone reached 3 months after launch*. https://news.abs-cbn.com/business/06/16/21/dito-1-million-subscribers
 
