@@ -1,0 +1,129 @@
+<script type="text/javascript">
+function goTab(val){
+  searchList({url:'/companyPage/dividends_and_rights_list.ax?DividendsOrRights=' + val,form:'#listForm'});
+}
+</script>
+<ul class="companyTab">
+<li style="width:90px;"><a href="/companyPage/stockData.do?cmpy_id=69" >Stock Data</a></li>
+<li style="width:140px;"><a href="/companyInformation/form.do?cmpy_id=69" >Company Information</a></li>
+<li style="width:160px;"><a href="/companyPage/directors_and_management_list.do?cmpy_id=69" >Directors and Management</a></li>
+<li style="width:125px;"><a href="/companyPage/financial_reports_view.do?cmpy_id=69" >Financial Reports</a></li>
+<li style="width:135px;"><a href="/companyDisclosures/form.do?cmpy_id=69" >Company Disclosures</a></li>
+<li style="width:138px;" class="end"><a href="/companyPage/dividends_and_rights_form.do?cmpy_id=69" class="select">Dividends and Rights</a></li>
+</ul><div class="compInfo">
+  <p style="">Globe Telecom, Inc.</p>
+  <span>
+  <img src="/clogo/69/cl619dfd54r447.png" alt="Logo" height="85" />
+  </span>
+  </div>
+
+<p class="btnTab">
+  <a href="#tab" onclick="goTab('Dividends');return false;"><img src="/images/common/btn_dividends_on.gif" alt="Dividends" /></a>
+  <a href="#tab" onclick="goTab('Rights');return false;"><img src="/images/common/btn_rights.gif" alt="Rights" /></a>
+</p>
+
+<form id=listForm name="listForm" onsubmit="return false;">
+  <input type="hidden" id="cmpy_id" name="cmpy_id" value="69" />
+</form>
+
+<table class="list">
+<caption>Dividend Information</caption>
+<colgroup>
+  <col width="15%"/>
+  <col width="15%"/>
+  <col width="15%"/>
+  <col width="15%"/>
+  <col width="15%"/>
+  <col width="15%"/>
+  <col width="15%"/>
+</colgroup>
+<thead>
+  <tr>
+    <th>Type of Security</th>
+    <th>Type of Dividend</th>
+    <th>Dividend Rate</th>
+    <th>Ex-Dividend Date</th>
+    <th>Record Date</th>
+    <th>Payment Date</th>
+    <th>Circular Number</th>
+  </tr>
+</thead>
+<tbody>
+<tr>
+    <td class="alignC">GLOPA</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Php 0.39 per share</td>
+    <td class="alignC">Nov 20, 2026</td>
+    <td class="alignC">Nov 23, 2026</td>
+    <td class="alignC">Dec 9, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('bd09e4e8636f640064d70b69f0a3140b');return false;">C07958-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">COMMON</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Php25 per common share</td>
+    <td class="alignC">Nov 20, 2026</td>
+    <td class="alignC">Nov 23, 2026</td>
+    <td class="alignC">Dec 9, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('c796a47389e7843e64d70b69f0a3140b');return false;">C07957-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">COMMON</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Php25 per common share</td>
+    <td class="alignC">Aug 17, 2026</td>
+    <td class="alignC">Aug 18, 2026</td>
+    <td class="alignC">Sep 3, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('66efdf552e4a87eb64d70b69f0a3140b');return false;">C05886-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">GLOBA</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Fixed annual rate of 6.1179% or Php61.179 per share semi-annually based on the offer price of Php2,000.00 per share, using a 30/360 day convention.</td>
+    <td class="alignC">Aug 17, 2026</td>
+    <td class="alignC">Aug 18, 2026</td>
+    <td class="alignC">Sep 2, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('0b69e8654fcd034c64d70b69f0a3140b');return false;">C05914-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">GLOBB</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Fixed annual rate of 6.7631% or Php67.631 per share semi-annually based on the offer price of Php2,000.00 per share, using a 30/360 day convention.</td>
+    <td class="alignC">Aug 17, 2026</td>
+    <td class="alignC">Aug 18, 2026</td>
+    <td class="alignC">Sep 2, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('4215d857e25dfa9064d70b69f0a3140b');return false;">C05913-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">COMMON</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Php25 per common share</td>
+    <td class="alignC">May 22, 2026</td>
+    <td class="alignC">May 25, 2026</td>
+    <td class="alignC">Jun 10, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('f46f2ec6c530ebbe64d70b69f0a3140b');return false;">C03384-2026</a></td>
+  </tr>
+<tr>
+    <td class="alignC">COMMON</td>
+    <td class="alignC">Cash</td>
+    <td class="alignR">Php25 per common share</td>
+    <td class="alignC">Feb 16, 2026</td>
+    <td class="alignC">Feb 18, 2026</td>
+    <td class="alignC">Mar 5, 2026</td>
+    <td class="alignC"><a href="#viewer" onclick="openPopup('e92d2cc5455fc55164d70b69f0a3140b');return false;">C00681-2026</a></td>
+  </tr>
+</tbody>
+</table>
+<p class="disclaimer">
+<span style="font-size:105%;">DISCLAIMER</span><br/>
+The data, information and other contents (the "Contents") appearing on or accessible through
+http://www.exchange.com may not have been prepared by the Exchange but is made available without any responsibility
+on the part of the PSE, or even if prepared by the PSE, is provided on an as is or as available basis.
+The PSE does not guarantee the accuracy, timeliness, completeness,
+performance or fitness for a particular purpose of any and all Contents of this page.
+Your access to and use of this page and its Contents is subject to all applicable international
+and local laws and regulations and the terms and conditions imposed by the PSE under our
+<a href="/page/disclaimer.do">[Disclaimer and Access and Usage Restrictions]</a>.
+By continuing to access and use this page and its Contents, you shall be deemed to have read, understood,
+and agreed to, said terms and conditions.
+</p><a href="https://edge.pse.com.ph/cdn-cgi/content?id=QH06ilutGYsuzooLV9cUcKeBKEvi__Nl7o71yVf7vfU-1796807173.2036088-1.2.1.1-7J3klhZq0UYV1GgxkiOG7hMIvUOCS0RAwmvKlbjVwUbE5gkpJNaB.b6aDoTc4XXa" aria-hidden="true" rel="nofollow noopener" style="display: none !important; visibility: hidden !important"></a>

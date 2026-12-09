@@ -1,0 +1,346 @@
+---
+title: "ARIMA and GARCH: Analysis of Two Philippine Telecommunications Companies"
+author:
+  - "Group 2"
+  - "Gino Bunachita, Jay Michael Carlos, Clark Reyes, Jessron Tiu, Inigo Vergara"
+  - "FINARTS C02"
+date: "10 December 2026"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    toc_float: true
+  word_document:
+    toc: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 5, fig.align = "center")
+
+# Packages used in this section. Members 2-5: add your packages here so the
+# whole report loads its libraries in one place.
+pkgs <- c("xts", "zoo", "dplyr", "tidyr", "ggplot2", "scales", "knitr")
+missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing) > 0) install.packages(missing)
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+theme_set(theme_minimal(base_size = 12))
+co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")   # one colour per company, used in every figure
+```
+
+# Executive summary {-}
+
+*(Member 5, max 150 words.)*
+
+# Industry and company background
+
+## The Philippine telecommunications industry
+
+Philippine telecommunications was a two-player market for most of our sample period. PLDT (through Smart Communications) and Globe Telecom together held almost all mobile and fixed-broadband subscribers. In May 2016, at the start of the sample, the two incumbents jointly bought San Miguel Corporation's telecom assets for about ₱69 billion, splitting the valuable 700 MHz and other frequencies between them and removing a potential third competitor (Inquirer.net, 2016b). A real third player arrived only in March 2021, when DITO Telecommunity (backed by Udenna and China Telecom) launched commercial service in the Visayas and Mindanao and passed one million subscribers within three months (ABS-CBN News, 2021a; Philstar.com, 2021).
+
+Several structural shifts shaped the industry between 2016 and 2025:
+
+- **From voice and SMS to data.** Mobile data is now the core product. In 2025, mobile data made up 87% of Globe's mobile service revenues and wireless data about 91% of PLDT's wireless consumer revenues (Daily Guardian, 2026; PLDT Inc., 2026). Both firms invested heavily in fibre-to-the-home, 4G/LTE and 5G networks, keeping the sector very capital-intensive.
+- **Tower sales and asset-light networks.** In 2022 both companies sold most of their passive tower infrastructure to independent tower companies. PLDT sold 5,907 towers to edotco and EdgePoint for ₱77 billion under a 10-year sale-and-leaseback (Philstar.com, 2022); Globe agreed to sell 5,709 towers to Frontier Tower Associates and MIESCOR Infrastructure Development for ₱71 billion (Inquirer.net, 2022a). The proceeds funded capital spending and reduced debt.
+- **Regulation.** The amended Public Service Act (Republic Act No. 11659, 2022) reclassified telecommunications so that foreign investors may own up to 100% of a telco, and the SIM Registration Act (Republic Act No. 11934, 2022) required all SIMs to be registered, which removed many inactive prepaid subscriptions (Republic of the Philippines, 2022a, 2022b).
+- **Diversification into digital finance.** Both groups now hold stakes in large e-wallet and digital banking businesses: Globe in Mynt (GCash) and PLDT in Maya. These businesses increasingly affect group earnings.
+
+Because the two firms sell similar products to the same customers, under the same regulator and macroeconomic conditions, they form a natural pair for comparing return dynamics and volatility.
+
+## PLDT Inc. (PSE: TEL)
+
+PLDT, founded in 1928 as the Philippine Long Distance Telephone Company, is the country's largest integrated telecommunications provider. It is listed on the Philippine Stock Exchange and has American Depositary Shares on the New York Stock Exchange (NYSE: PHI). Its major shareholders include the First Pacific group, Japan's NTT group and JG Summit. PLDT reports three main business units (PLDT Inc., 2026; SunStar, 2026):
+
+- **Wireless (Individual):** mobile services through Smart, TNT and Sun. In 2025 this unit earned about ₱85 billion, mostly from data.
+- **Home:** fixed broadband through PLDT Home Fiber, with ₱61 billion of 2025 revenue and about 3.76 million fibre subscribers.
+- **Enterprise:** connectivity, ICT, cloud and data-centre services (ePLDT, VITRO) for businesses and government, with ₱48.4 billion of 2025 revenue.
+
+PLDT also holds a stake in Maya, a digital bank and e-wallet that reported its first full-year profit in 2025. In FY2025 PLDT reported net service revenues of ₱196.2 billion and reported net income of ₱30.0 billion (PLDT Inc., 2026). One firm-specific event in the sample stands out: in December 2022 PLDT disclosed a ₱48-billion capital-expenditure budget overrun, and its share price fell about 19% in one day (Inquirer.net, 2022b).
+
+## Globe Telecom, Inc. (PSE: GLO)
+
+Globe Telecom traces its roots to 1935 and is controlled by Ayala Corporation and Singapore Telecommunications (Singtel). It is a mobile-led operator and the country's largest mobile network by subscribers, with about 65.8 million mobile subscribers at the end of 2025 (Daily Guardian, 2026). Its main businesses are:
+
+- **Mobile:** prepaid and postpaid services under the Globe and TM brands, with ₱116.9 billion of 2025 mobile service revenue (₱101.2 billion of it from mobile data).
+- **Home broadband:** fibre and fixed-wireless services under Globe At Home and GFiber, with ₱24.0 billion of 2025 revenue.
+- **Corporate data and ICT:** services through Globe Business, with ₱20.7 billion of 2025 revenue.
+
+Globe also owns a large stake in Mynt, the parent of the GCash e-wallet. In 2025 Globe's equity share in Mynt's earnings was about ₱6.1 billion, roughly 22% of Globe's pre-tax income (Daily Guardian, 2026). Globe reported record gross service revenues of ₱165.1 billion and net income of ₱23.3 billion in FY2025 (Daily Guardian, 2026).
+
+PLDT is the more diversified of the two, with a larger fixed-line and enterprise business, while Globe depends more on mobile and on its fintech associate. These differences are worth keeping in mind when comparing the volatility models, though our analysis cannot establish that they cause any difference we find.
+
+## Objectives
+
+This report models the daily log returns of PLDT and Globe from 2016 to 2025 to:
+
+1. describe each stock's return behaviour and test whether returns are stationary;
+2. identify and estimate an ARIMA model for the conditional mean of each stock's returns, and check whether it is adequate;
+3. test for ARCH effects and model time-varying volatility with GARCH-family models, comparing normal and Student-t errors and allowing for asymmetric responses to shocks;
+4. forecast each company's volatility 30 trading days ahead; and
+5. compare the two companies and discuss what the results mean, and do not mean, for investors and risk managers.
+
+# Data
+
+## Data source and variables
+
+**Prices.** Daily prices for PLDT (PSE: TEL) and Globe Telecom (PSE: GLO) from **1 January 2016 to 31 December 2025** come from **PSE Edge** (edge.pse.com.ph), the Philippine Stock Exchange's official disclosure and market-data site (Philippine Stock Exchange, 2026). For each trading day PSE Edge reports the open, high, low and close prices in Philippine pesos and the peso value of shares traded. We first planned to use Yahoo Finance through `quantmod`, but in December 2026 Yahoo Finance returned no data for any PSE-listed ticker (`TEL.PS`, `GLO.PS` and others), so we used the exchange's own data instead. The raw PSE Edge responses are kept in `data/raw_pse_edge/` and converted to one CSV file per company.
+
+**Dividends.** Both companies pay large cash dividends: PLDT twice a year and Globe every quarter. PSE Edge only lists dividend disclosures from late 2024 onwards, so the full 2016–2025 cash-dividend history (ex-dividend dates and amounts per common share) was taken from Investing.com (2026a, 2026b). We cross-checked it against PSE Edge disclosures for 2025 and against StockAnalysis.com (2026a, 2026b) for 2022–2025, and every overlapping entry matched.
+
+**Variable used: dividend-adjusted close.** PSE Edge reports only the raw close. On each ex-dividend date the raw close drops by roughly the dividend, so using it would record every payout as a loss to shareholders and add artificial negative returns (PLDT's dividends are often 3–4% of its share price). We therefore build a **dividend-adjusted close** using the standard backward-adjustment method also used by Yahoo Finance and CRSP. For each ex-dividend date $t$ with dividend $D_t$, every price before $t$ is multiplied by
+
+$$
+f_t = 1 - \frac{D_t}{P_{t-1}},
+$$
+
+where $P_{t-1}$ is the raw close on the last trading day before the ex-date. The adjusted series ends at the actual 2025 price, and its day-to-day changes equal total returns (price change plus dividend). Neither company split its shares during the sample, so no split adjustment is needed.
+
+```{r load-data}
+start_date <- as.Date("2016-01-01")
+end_date   <- as.Date("2025-12-31")
+data_dir   <- "data"
+
+files <- tibble::tribble(
+  ~Company, ~prices,                                           ~dividends,
+  "PLDT",   "PLDT_TEL_daily_prices_2016-2025_pseedge.csv",     "PLDT_TEL_cash_dividends_2016-2025.csv",
+  "Globe",  "GLOBE_GLO_daily_prices_2016-2025_pseedge.csv",    "GLOBE_GLO_cash_dividends_2016-2025.csv"
+)
+
+read_prices <- function(company, file) {
+  df <- read.csv(file.path(data_dir, file), stringsAsFactors = FALSE)
+  df$Date <- as.Date(df$Date)
+  df$Company <- company
+  df
+}
+read_divs <- function(company, file) {
+  df <- read.csv(file.path(data_dir, file), stringsAsFactors = FALSE)
+  df$ExDate <- as.Date(df$ExDate)
+  df$Company <- company
+  df
+}
+
+raw <- bind_rows(Map(read_prices, files$Company, files$prices)) %>%
+  filter(Date >= start_date, Date <= end_date) %>%
+  arrange(Company, Date)
+
+divs <- bind_rows(Map(read_divs, files$Company, files$dividends)) %>%
+  filter(ExDate >= start_date, ExDate <= end_date)
+```
+
+```{r adjust-dividends}
+# Backward dividend adjustment: prices before each ex-date are scaled by (1 - D / previous close)
+adjust_for_dividends <- function(px, dv) {
+  px <- px[order(px$Date), ]
+  factor <- rep(1, nrow(px))
+  for (i in seq_len(nrow(dv))) {
+    k <- which(px$Date >= dv$ExDate[i])[1]          # first trading day on or after the ex-date
+    if (is.na(k) || k == 1) next
+    f <- 1 - dv$DividendPerShare[i] / px$Close[k - 1]
+    factor[1:(k - 1)] <- factor[1:(k - 1)] * f
+  }
+  px$Adjusted <- px$Close * factor
+  px
+}
+
+raw <- raw %>%
+  group_split(Company) %>%
+  lapply(function(p) adjust_for_dividends(p, filter(divs, Company == p$Company[1]))) %>%
+  bind_rows()
+
+div_summary <- divs %>%
+  group_by(Company) %>%
+  summarise(`Ex-dividend dates` = n(),
+            `Total dividends 2016-2025 (PHP/share)` = sum(DividendPerShare),
+            `Smallest (PHP)` = min(DividendPerShare),
+            `Largest (PHP)`  = max(DividendPerShare), .groups = "drop")
+
+kable(div_summary, caption = "Table 1. Cash dividends per common share used for the adjustment, 2016-2025")
+```
+
+## Data quality checks
+
+Before modelling, we checked each series for missing values, duplicate dates, zero or impossible prices, and unusual gaps or price jumps.
+
+```{r data-checks}
+checks <- raw %>%
+  group_by(Company) %>%
+  summarise(
+    `First date`         = min(Date),
+    `Last date`          = max(Date),
+    `Trading days`       = n(),
+    `Missing close`      = sum(is.na(Close)),
+    `Duplicate dates`    = sum(duplicated(Date)),
+    `Zero prices`        = sum(Close <= 0 | Open <= 0, na.rm = TRUE),
+    `High < Low errors`  = sum(High < pmax(Open, Close) | Low > pmin(Open, Close), na.rm = TRUE),
+    `Longest gap (days)` = as.numeric(max(diff(Date))),
+    .groups = "drop"
+  )
+
+kable(checks, caption = "Table 2. Data quality checks on the PSE Edge price series")
+```
+
+```{r gaps-and-jumps}
+# Calendar gaps of more than 5 days between trading days
+gaps <- raw %>%
+  group_by(Company) %>%
+  mutate(Previous = lag(Date), Gap = as.numeric(Date - Previous)) %>%
+  filter(Gap > 5) %>%
+  select(Company, Previous, Date, Gap)
+
+# The five largest one-day moves in the adjusted close for each company
+jumps <- raw %>%
+  group_by(Company) %>%
+  mutate(`Previous close` = lag(Close),
+         `Log change (%)` = round(100 * (log(Adjusted) - lag(log(Adjusted))), 2)) %>%
+  slice_max(abs(`Log change (%)`), n = 5) %>%
+  select(Company, Date, `Previous close`, Close, `Log change (%)`)
+
+kable(gaps,  caption = "Table 3. Gaps of more than five calendar days between trading days")
+kable(jumps, caption = "Table 4. Five largest one-day moves per company (dividend-adjusted)")
+```
+
+**How data issues were handled.**
+
+- **Duplicate records.** The raw PSE Edge download contained 121 exact duplicate records (110 dates) per stock. Each was an identical copy of the same day's record, so one copy was kept; Table 2 confirms no duplicate dates remain.
+- **Non-trading days.** Weekends and PSE holidays are not in the data. They are not missing observations, and we do not fill them in. The longer gaps in Table 3 are year-end and Holy Week holidays. The two-day trading suspension at the start of the COVID-19 lockdown in March 2020 appears as a short gap. The last trading day in the sample is 29 December 2025, as 30 December (Rizal Day) and 31 December were market holidays.
+- **Missing values.** There are no missing or zero prices and no rows where the high is below the open or close. Had there been any, we would drop the day rather than fill it forward, since filling forward creates artificial zero returns and understates volatility.
+- **Aligning the two companies.** We keep only dates on which both stocks have a valid price, so both return series cover the same days. Both series have exactly the same trading dates, so this step drops nothing.
+- **Large moves.** We checked the largest one-day moves (Table 4) against news. They are real market events, not data errors, so we keep them. PLDT fell about 18% on 29 February 2016, its largest drop at the time, after it cut its profit outlook and announced a strategy reset (Inquirer.net, 2016a; Philstar.com, 2016); it rebounded about 11% two weeks later. It fell about 19% on 19 December 2022 after disclosing a ₱48-billion budget overrun (Inquirer.net, 2022b). Globe rose about 29% over 25–26 August 2021 in a rally of telecom stocks driven by the growth of their fintech units, GCash and Maya (ABS-CBN News, 2021b). Several other large moves fall in March–April 2020, at the start of the COVID-19 lockdown. Removing such days would hide exactly the volatility the GARCH models are meant to capture.
+- **Volume.** PSE Edge reports the peso value traded rather than the number of shares. Trading volume is not used in the models.
+
+```{r clean-data}
+prices <- raw %>%
+  filter(!is.na(Adjusted)) %>%
+  select(Date, Company, Adjusted) %>%
+  pivot_wider(names_from = Company, values_from = Adjusted) %>%
+  filter(!is.na(PLDT), !is.na(Globe)) %>%
+  select(Date, PLDT, Globe) %>%
+  arrange(Date)
+
+n_dropped <- raw %>% filter(!is.na(Adjusted)) %>% count(Company) %>%
+  mutate(Dropped = n - nrow(prices))
+
+# Clean, aligned dividend-adjusted prices: the input for the returns, ARIMA and GARCH sections
+write.csv(prices, file.path(data_dir, "PLDT_GLOBE_dividend_adjusted_close_aligned_2016-2025.csv"),
+          row.names = FALSE)
+
+# xts version for the time-series sections (Members 2-4 start from px)
+px <- xts(prices[, c("PLDT", "Globe")], order.by = prices$Date)
+```
+
+After cleaning, the final sample has **`r nrow(prices)` common trading days**, from `r sub("^0", "", format(min(prices$Date), "%d %B %Y"))` to `r sub("^0", "", format(max(prices$Date), "%d %B %Y"))`. Aligning the two series dropped `r n_dropped$Dropped[n_dropped$Company == "PLDT"]` PLDT and `r n_dropped$Dropped[n_dropped$Company == "Globe"]` Globe observations.
+
+## Price series
+
+```{r price-plot, fig.height = 6}
+prices_long <- prices %>% pivot_longer(-Date, names_to = "Company", values_to = "Price")
+date_range  <- sprintf("%s to %s", format(min(prices$Date), "%d %b %Y"),
+                       format(max(prices$Date), "%d %b %Y"))
+
+ggplot(prices_long, aes(Date, Price, colour = Company)) +
+  geom_line(linewidth = 0.4) +
+  facet_wrap(~ Company, ncol = 1, scales = "free_y") +
+  scale_colour_manual(values = co_colours) +
+  scale_y_continuous(labels = label_comma(prefix = "₱")) +
+  scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+  labs(title = "Figure 1. Daily dividend-adjusted closing prices of PLDT and Globe Telecom",
+       subtitle = date_range,
+       x = "Date", y = "Dividend-adjusted close (Philippine pesos)", colour = "Company",
+       caption = "Source: PSE Edge daily prices; dividend-adjusted using cash dividends from Investing.com and PSE Edge.") +
+  theme(legend.position = "bottom")
+```
+
+```{r indexed-plot}
+indexed <- prices_long %>%
+  group_by(Company) %>%
+  mutate(Index = 100 * Price / first(Price))
+
+ggplot(indexed, aes(Date, Index, colour = Company)) +
+  geom_hline(yintercept = 100, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.5) +
+  scale_colour_manual(values = co_colours) +
+  scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+  labs(title = "Figure 2. PLDT and Globe Telecom prices rebased to 100",
+       subtitle = paste(date_range, "| first trading day of 2016 = 100"),
+       x = "Date", y = "Index (first day = 100)", colour = "Company",
+       caption = "Source: PSE Edge daily prices; dividend-adjusted close.") +
+  theme(legend.position = "bottom")
+```
+
+```{r price-summary}
+price_summary <- prices_long %>%
+  group_by(Company) %>%
+  summarise(Start = first(Price), End = last(Price),
+            `Total change (%)` = 100 * (End / Start - 1),
+            Minimum = min(Price), `Date of min.` = Date[which.min(Price)],
+            Maximum = max(Price), `Date of max.` = Date[which.max(Price)],
+            .groups = "drop") %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+
+kable(price_summary, caption = "Table 5. Dividend-adjusted price summary, 2016-2025 (Philippine pesos)")
+
+chg <- setNames(price_summary[["Total change (%)"]], price_summary$Company)
+```
+
+Figure 1 shows each company's dividend-adjusted price on its own scale, and Figure 2 rebases both to 100 so their paths can be compared directly. Over the decade, PLDT's dividend-adjusted price changed by `r round(chg[["PLDT"]], 1)`% and Globe's by `r round(chg[["Globe"]], 1)`%. Both series trend and wander for long stretches rather than returning to a fixed level, which suggests that prices are not stationary. Both stocks fell sharply in early 2020 as COVID-19 hit, and PLDT shows the sharp drop of December 2022. These features motivate the next section's move from prices to log returns.
+
+*(Member 1 hand-off: `prices` is a data frame and `px` an xts object with the aligned dividend-adjusted closes of both companies, also saved as `data/PLDT_GLOBE_dividend_adjusted_close_aligned_2016-2025.csv`. The returns section starts from these.)*
+
+# Returns and stationarity
+
+*(Member 2)*
+
+# ARIMA modelling of log returns
+
+*(Member 3)*
+
+# GARCH modelling and volatility forecasting
+
+*(Member 4)*
+
+# Comparative analysis, limitations and conclusion
+
+*(Member 5)*
+
+# References {-}
+
+ABS-CBN News. (2021a, June 16). *DITO says 1 million subscribers milestone reached 3 months after launch*. https://news.abs-cbn.com/business/06/16/21/dito-1-million-subscribers
+
+ABS-CBN News. (2021b, August 26). *Telco shares surge anew as fintech units see explosive growth*. https://news.abs-cbn.com/business/08/26/21/telco-shares-surge-anew-a-stock-market-trades-flat
+
+Daily Guardian. (2026). *Globe posts record 2025 revenues on data, digital growth*. https://www.dailyguardian.com.ph/blog/globe-posts-record-2025-revenues-on-data-digital-growth
+
+Inquirer.net. (2016a, February). *PLDT slide drags PSEi lower*. https://business.inquirer.net/207798/pldt-slide-drags-psei-lower
+
+Inquirer.net. (2016b, May 30). *PLDT, Globe buy SMC telco for P69B*. https://business.inquirer.net/210708/pldt-globe-buy-smc-telco-for-p69b
+
+Inquirer.net. (2022a, August). *Globe Telecom sells 5,709 towers for P71B*. https://business.inquirer.net/357226/globe-telecom-sells-5709-towers-for-p-71b
+
+Inquirer.net. (2022b, December). *PLDT plummets 17% on revelations of undocumented budget overrun*. https://business.inquirer.net/?p=378546
+
+Investing.com. (2026a). *Globe Telecom Inc (GLO) stock dividend history* [Data set]. Retrieved December 9, 2026, from https://www.investing.com/equities/globe-telecom-dividends
+
+Investing.com. (2026b). *PLDT (TEL) stock dividend history* [Data set]. Retrieved December 9, 2026, from https://www.investing.com/equities/phi-long-dis-t-dividends
+
+Philippine Stock Exchange. (2026). *PSE Edge: Daily price history and dividend disclosures for PLDT Inc. (TEL) and Globe Telecom, Inc. (GLO)* [Data set]. Retrieved December 9, 2026, from https://edge.pse.com.ph
+
+Philstar.com. (2016, February 29). *Index plunges on weak PLDT performance*. https://philstar.com/business/2016/02/29/1558109/index-plunges-weak-pldt-performance
+
+Philstar.com. (2021, March 12). *DITO Telecommunity launches commercially in Visayas and Mindanao*. https://www.philstar.com/business/telecoms/2021/03/12/2083556/dito-telecommunity-launches-commercially-visayas-and-mindanao
+
+Philstar.com. (2022, April 20). *PLDT sells telecom towers for P77 billion*. https://philstar.com/business/2022/04/20/2175305/pldt-sells-telecom-towers-p77-billion
+
+PLDT Inc. (2026, February 26). *FY2025 financial and operating results* [Press release]. Philippine Stock Exchange and Securities and Exchange Commission. https://cms.pldt.com/drupal/sites/default/files/irpressreleases/PSE_SEC%20-%20FY2025%20Financial%20and%20Operating%20Results%20%2802.26.26%29_.pdf
+
+Republic of the Philippines. (2022a). *Republic Act No. 11659: An act amending Commonwealth Act No. 146, otherwise known as the Public Service Act*.
+
+Republic of the Philippines. (2022b). *Republic Act No. 11934: Subscriber Identity Module (SIM) Registration Act*.
+
+StockAnalysis.com. (2026a). *Globe Telecom, Inc. (PSE:GLO) dividend history* [Data set]. https://stockanalysis.com/quote/pse/GLO/dividend
+
+StockAnalysis.com. (2026b). *PLDT Inc. (PSE:TEL) dividend history* [Data set]. https://stockanalysis.com/quote/pse/TEL/dividend
+
+SunStar. (2026, February 26). *PLDT hits record revenues, sustains free cash flow*. https://www.sunstar.com.ph/davao/business/pldt-hits-record-revenues-sustains-free-cash-flow
