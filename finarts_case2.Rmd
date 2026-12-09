@@ -20,15 +20,13 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
                       fig.width = 9, fig.height = 5, fig.align = "center")
 
-# Packages used in this section. Members 2-5: add your packages here so the
-# whole report loads its libraries in one place.
 pkgs <- c("xts", "zoo", "dplyr", "tidyr", "ggplot2", "scales", "knitr")
 missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing) > 0) install.packages(missing)
 invisible(lapply(pkgs, library, character.only = TRUE))
 
 theme_set(theme_minimal(base_size = 12))
-co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")   # one colour per company, used in every figure
+co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")
 ```
 
 # Executive summary
