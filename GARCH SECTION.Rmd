@@ -1,0 +1,370 @@
+# GARCH modelling and volatility forecasting
+
+```{r garch-inputs}
+# ---------------------------------------------------------------------------------------------
+# INPUTS FROM THE OTHER SECTIONS. This is the only chunk in the GARCH section you should edit.
+# All objects created in this section start with "g_" so they cannot clash with teammates' objects.
+# ---------------------------------------------------------------------------------------------
+companies <- c("PLDT", "Globe")
+
+# (1) Final ARMA orders c(p, q) from the ARIMA section (d = 0, because returns are stationary).
+#     These are PLACEHOLDERS. Replace them with the final orders, then set arma_confirmed <- TRUE.
+arma_orders    <- list(PLDT = c(0, 0), Globe = c(0, 0))
+arma_confirmed <- FALSE
+
+# (2) Returns: same definition as the Returns section, r_t = ln(P_t) - ln(P_{t-1}), computed from
+#     the dividend-adjusted prices px (Data section). They are multiplied by 100 (returns in percent)
+#     only because rugarch's optimiser converges more reliably on that scale; no information changes.
+g_ret <- 100 * diff(log(px))[-1]
+g_n   <- nrow(g_ret)
+```
+
+```{r garch-draft-note, echo=FALSE, results='asis'}
+if (!arma_confirmed) {
+  cat("> **DRAFT NOTE (delete once the ARIMA orders are filled in):** the ARMA orders used for the mean ",
+      "equation below are placeholders and may not match the ARIMA section.\n", sep = "")
+}
+```
+
+## Investigating ARCH effects
+
+The ARIMA section models the conditional mean of returns. GARCH models add a second equation for the conditional *variance*, so before using one we check whether the variance actually changes over time. This section works in percent returns, $r_t = 100 \times [\ln(P_t) - \ln(P_{t-1})]$. All $n =$ `r g_n` daily observations from `r format(min(index(g_ret)), "%d %B %Y")` to `r format(max(index(g_ret)), "%d %B %Y")` are used.
+
+### Volatility clustering
+
+```{r garch-clustering, fig.height = 7}
+g_cluster <- do.call(rbind, lapply(companies, function(co) {
+  rbind(data.frame(Date = index(g_ret), Company = co, Series = "Daily log return (%)",
+                   Value = as.numeric(g_ret[, co])),
+        data.frame(Date = index(g_ret), Company = co, Series = "Squared return",
+                   Value = as.numeric(g_ret[, co])^2))
+}))
+g_cluster$Series  <- factor(g_cluster$Series, levels = c("Daily log return (%)", "Squared return"))
+g_cluster$Company <- factor(g_cluster$Company, levels = companies)
+
+ggplot(g_cluster, aes(Date, Value, colour = Company)) +
+  geom_line(linewidth = 0.3) +
+  facet_grid(Series ~ Company, scales = "free_y") +
+  scale_colour_manual(values = co_colours) +
+  scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
+  labs(title = "Figure G1. Daily log returns and squared returns of PLDT and Globe",
+       subtitle = "Squared returns are a simple proxy for daily variance",
+       x = "Date", y = NULL,
+       caption = "Source: PSE Edge daily prices; dividend-adjusted close.") +
+  theme(legend.position = "none")
+```
+
+**TODO (interpret Figure G1):** Do large moves cluster (e.g. March 2020, Globe in August 2021, and PLDT's two extreme days in February 2016 and December 2022, which dominate its squared-return panel) with calm stretches in between? That pattern is volatility clustering, which a constant-variance model cannot reproduce.
+
+### ARCH-LM test
+
+The ARCH-LM test regresses the squared ARMA residuals $\hat\varepsilon_t^2$ on their own first $q$ lags. The test statistic is $(T - q)R^2$, which has a $\chi^2_q$ distribution under the null.
+
+- $H_0$: no ARCH effects (the residual variance is constant).
+- $H_1$: ARCH effects are present (today's variance depends on past squared shocks).
+
+```{r garch-archlm}
+# ARCH-LM test written out by hand (same statistic as FinTS::ArchTest, so no extra package is needed)
+arch_lm <- function(x, lags) {
+  x2   <- as.numeric(x)^2
+  lagm <- embed(x2, lags + 1)                       # column 1 = e_t^2; other columns = its lags
+  r2   <- summary(lm(lagm[, 1] ~ lagm[, -1]))$r.squared
+  stat <- (length(x2) - lags) * r2
+  c(stat = stat, p = pchisq(stat, df = lags, lower.tail = FALSE))
+}
+
+g_arch_tab <- do.call(rbind, lapply(companies, function(co) {
+  ord <- arma_orders[[co]]
+  res <- residuals(arima(as.numeric(g_ret[, co]), order = c(ord[1], 0, ord[2])))
+  do.call(rbind, lapply(c(5, 10, 20), function(L) {
+    out <- arch_lm(res, L)
+    data.frame(Company = co, `Mean equation` = sprintf("ARMA(%d,%d)", ord[1], ord[2]),
+               Lags = L, `LM statistic` = round(out[["stat"]], 2),
+               `p-value` = format.pval(out[["p"]], digits = 3, eps = 1e-4),
+               check.names = FALSE)
+  }))
+}))
+kable(g_arch_tab, caption = "Table G1. ARCH-LM test on the residuals of the ARMA mean equation")
+```
+
+**TODO (interpret Table G1):** State $H_0$, say whether it is rejected at 5% for every lag and both companies, and conclude that conditional variance should be modelled (so the constant-variance ARIMA is not enough on its own).
+
+## Estimating and comparing GARCH-family models
+
+All models share the **same mean equation**, the ARMA($p$,$q$) from the ARIMA section: $r_t = \mu + \text{ARMA terms} + \varepsilon_t$, with $\varepsilon_t = \sigma_t z_t$. Only the variance equation $\sigma_t^2$ and the distribution of $z_t$ change, so differences in fit come from the volatility specification alone.
+
+| Label | Variance equation | Distribution of $z_t$ | Why it is included |
+|---|---|---|---|
+| sGARCH_norm | sGARCH(1,1): $\sigma_t^2 = \omega + \alpha\varepsilon_{t-1}^2 + \beta\sigma_{t-1}^2$ | Normal | Baseline |
+| sGARCH_sstd | sGARCH(1,1) | Skewed Student-t (`sstd`) | Daily returns have fat tails |
+| gjrGARCH_sstd | GJR-GARCH(1,1): adds $\gamma\,\varepsilon_{t-1}^2\,\mathbb{1}[\varepsilon_{t-1}<0]$ | `sstd` | Bad news may raise volatility more than good news (leverage effect) |
+| eGARCH_sstd | eGARCH(1,1): models $\ln\sigma_t^2$, with a sign term $\gamma z_{t-1}$ | `sstd` | Same idea as GJR, with no positivity constraints on parameters |
+
+The assignment asks for eGARCH *or* GJR-GARCH. We estimate both and keep the better-supported one for each company.
+
+```{r garch-fit}
+g_specs <- list(
+  sGARCH_norm   = c("sGARCH",   "norm"),
+  sGARCH_sstd   = c("sGARCH",   "sstd"),
+  gjrGARCH_sstd = c("gjrGARCH", "sstd"),
+  eGARCH_sstd   = c("eGARCH",   "sstd")
+)
+
+g_fit_one <- function(vmodel, dist, arma, x) {
+  spec <- ugarchspec(variance.model     = list(model = vmodel, garchOrder = c(1, 1)),
+                     mean.model         = list(armaOrder = arma, include.mean = TRUE),
+                     distribution.model = dist)
+  # "hybrid" tries several optimisers in turn if the first one fails
+  tryCatch(ugarchfit(spec, data = as.numeric(x), solver = "hybrid"),
+           error = function(e) { message("Fit failed (", vmodel, ", ", dist, "): ", conditionMessage(e)); NULL })
+}
+
+g_fits <- lapply(companies, function(co)
+  lapply(g_specs, function(s) g_fit_one(s[1], s[2], arma_orders[[co]], g_ret[, co])))
+names(g_fits) <- companies
+```
+
+### Model comparison
+
+```{r garch-compare}
+g_comp <- do.call(rbind, lapply(companies, function(co) {
+  do.call(rbind, lapply(names(g_specs), function(sn) {
+    f <- g_fits[[co]][[sn]]
+    if (is.null(f)) {
+      return(data.frame(Company = co, Model = sn, Converged = FALSE, LogLik = NA_real_,
+                        AIC = NA_real_, BIC = NA_real_, Persistence = NA_real_, HalfLife = NA_real_))
+    }
+    ic <- infocriteria(f)                      # rugarch reports these per observation
+    data.frame(Company = co, Model = sn,
+               Converged   = (convergence(f) == 0),
+               LogLik      = likelihood(f),
+               AIC         = ic[1] * g_n,      # multiplied by n so they are on the usual total scale
+               BIC         = ic[2] * g_n,
+               Persistence = as.numeric(persistence(f)),
+               HalfLife    = tryCatch(as.numeric(halflife(f)), error = function(e) NA_real_))
+  }))
+}))
+rownames(g_comp) <- NULL
+
+kable(g_comp, digits = 3, col.names = c("Company", "Model", "Converged", "Log-likelihood", "AIC", "BIC",
+                                        "Persistence", "Half-life (days)"),
+      caption = "Table G2. Comparison of GARCH-family models (lower AIC/BIC is better)")
+```
+
+How to read Table G2:
+
+- **Normal vs `sstd`:** a clear gain in log-likelihood, AIC and BIC from the Student-t errors would confirm fat tails. The `shape` parameter in Table G3 shows how heavy they are (lower = heavier).
+- **sGARCH vs GJR / eGARCH:** asymmetry is supported only if the $\gamma$ parameter is significant *and* the information criteria improve.
+- **Persistence** (for sGARCH, $\alpha + \beta$) close to 1 means shocks to volatility die out slowly. The **half-life** converts this into trading days: the time for half of a shock's effect to disappear.
+
+### Parameter estimates
+
+```{r garch-params, results = "asis"}
+g_stars <- function(p) ifelse(p < 0.01, "***", ifelse(p < 0.05, "**", ifelse(p < 0.10, "*", "")))
+
+# One table per company: rows = parameters, columns = models, cells = estimate (robust standard error)
+g_param_table <- function(co) {
+  cols <- lapply(names(g_specs), function(sn) {
+    f <- g_fits[[co]][[sn]]
+    if (is.null(f)) return(character(0))
+    mc <- f@fit$robust.matcoef                 # columns: estimate, std. error, t value, p-value
+    setNames(sprintf("%.4f%s (%.4f)", mc[, 1], g_stars(mc[, 4]), mc[, 2]), rownames(mc))
+  })
+  all_par <- unique(unlist(lapply(cols, names)))
+  ord     <- c(grep("^(mu|ar|ma)", all_par, value = TRUE), "omega", "alpha1", "beta1", "gamma1", "skew", "shape")
+  ord     <- ord[ord %in% all_par]
+  out <- sapply(cols, function(v) { r <- unname(v[ord]); r[is.na(r)] <- "-"; r })
+  if (!is.matrix(out)) out <- matrix(out, nrow = length(ord))
+  dimnames(out) <- list(ord, names(g_specs))
+  out
+}
+
+for (co in companies) {
+  print(kable(g_param_table(co), align = "r",
+              caption = paste0("Table G3 (", co, "). Estimates with robust standard errors in parentheses; ",
+                               "*** p<0.01, ** p<0.05, * p<0.10")))
+  cat("\n\n")
+}
+```
+
+Parameter guide:
+
+- `omega`: the constant of the variance equation.
+- `alpha1`: reaction to last period's shock, $\varepsilon_{t-1}^2$ (the "ARCH" term).
+- `beta1`: weight on last period's variance (the "GARCH" term). A large `beta1` means volatility is persistent.
+- `gamma1` (GJR and eGARCH only): the asymmetry term. In **GJR**, $\gamma > 0$ means negative shocks raise volatility more than positive shocks of the same size. In **eGARCH**, $\gamma < 0$ means the same thing.
+- `shape` and `skew` (`sstd` only): `shape` is the degrees of freedom of the Student-t (smaller means fatter tails); `skew` is the asymmetry of the distribution (1 means symmetric).
+- `mu`, `ar*`, `ma*`: the mean-equation parameters.
+
+### Selecting the final model
+
+```{r garch-select}
+# By default the model with the lowest BIC among the converged ones is used as a STARTING POINT.
+# The assignment says the final choice must not rest on an information criterion alone. After reading
+# Tables G2-G5, override it here if the evidence points elsewhere, e.g.
+#   g_sel_manual <- c(PLDT = "gjrGARCH_sstd", Globe = "eGARCH_sstd")
+g_sel_manual <- c(PLDT = NA_character_, Globe = NA_character_)
+
+g_sel <- vapply(companies, function(co) {
+  if (!is.na(g_sel_manual[[co]])) return(g_sel_manual[[co]])
+  d <- g_comp[g_comp$Company == co & g_comp$Converged %in% TRUE, ]
+  d$Model[which.min(d$BIC)]
+}, character(1))
+
+kable(data.frame(Company = companies, `Selected model` = unname(g_sel),
+                 `How chosen` = unname(ifelse(is.na(g_sel_manual[companies]),
+                                              "Lowest BIC among converged models (default)", "Set manually")),
+                 check.names = FALSE),
+      caption = "Table G4. Final volatility model selected for each company")
+```
+
+```{r garch-key-params}
+g_get <- function(f, nm) { cf <- coef(f); if (nm %in% names(cf)) unname(cf[nm]) else NA_real_ }
+
+g_key <- do.call(rbind, lapply(companies, function(co) {
+  f  <- g_fits[[co]][[g_sel[[co]]]]
+  uv <- tryCatch(as.numeric(uncvariance(f)), error = function(e) NA_real_)
+  data.frame(Company = co, Model = g_sel[[co]],
+             alpha = g_get(f, "alpha1"), beta = g_get(f, "beta1"), gamma = g_get(f, "gamma1"),
+             skew = g_get(f, "skew"), shape = g_get(f, "shape"),
+             Persistence = as.numeric(persistence(f)),
+             `Half-life (days)` = tryCatch(as.numeric(halflife(f)), error = function(e) NA_real_),
+             `Long-run daily vol (%)` = sqrt(uv),
+             `Long-run annualised vol (%)` = sqrt(uv * 252),
+             check.names = FALSE)
+}))
+kable(g_key, digits = 3, caption = "Table G5. Key parameters of the selected models")
+```
+
+**TODO (justify the final model, 3 to 5 sentences per company):** Cover (1) which candidates converged; (2) whether `sstd` beats the normal distribution (log-likelihood, AIC/BIC, and the `shape` estimate), keeping in mind PLDT's two extreme days (about -20% in February 2016 and -21% in December 2022), which fat-tailed errors can absorb better than normal errors; (3) whether the asymmetry term is statistically significant and has the expected sign, so GJR/eGARCH is justified over sGARCH; (4) how persistent volatility is (Table G5) and whether persistence is below 1; (5) that the diagnostics in the next section are clean. If you keep the lowest-BIC model, say *why* it is also sensible, not just that it is lowest.
+
+## Diagnostics of the selected models
+
+If a model is adequate, the standardized residuals $\hat z_t = \hat\varepsilon_t/\hat\sigma_t$ should look like white noise, and $\hat z_t^2$ should show no remaining ARCH effects.
+
+```{r garch-diag}
+g_diag <- do.call(rbind, lapply(companies, function(co) {
+  f  <- g_fits[[co]][[g_sel[[co]]]]
+  z  <- as.numeric(residuals(f, standardize = TRUE))
+  fd <- sum(arma_orders[[co]])                       # degrees of freedom used by the ARMA terms
+  data.frame(Company = co, Model = g_sel[[co]],
+             `LB z (10)`   = Box.test(z,   lag = 10, type = "Ljung-Box", fitdf = fd)$p.value,
+             `LB z (20)`   = Box.test(z,   lag = 20, type = "Ljung-Box", fitdf = fd)$p.value,
+             `LB z^2 (10)` = Box.test(z^2, lag = 10, type = "Ljung-Box")$p.value,
+             `LB z^2 (20)` = Box.test(z^2, lag = 20, type = "Ljung-Box")$p.value,
+             `ARCH-LM z (10)` = arch_lm(z, 10)[["p"]],
+             check.names = FALSE)
+}))
+kable(g_diag, digits = 4,
+      caption = paste("Table G6. p-values of residual diagnostics for the selected models",
+                      "(LB = Ljung-Box, lag in brackets; p > 0.05 means no evidence of remaining dependence)"))
+```
+
+**TODO (interpret Table G6):** Ljung-Box on $z$ checks the mean equation. Ljung-Box on $z^2$ and the ARCH-LM test check the variance equation. If a p-value is below 0.05, say so honestly, and discuss it (with about 2,400 observations, tests can reject for tiny departures, and extreme days such as PLDT's December 2022 fall can matter).
+
+```{r garch-diag-plots, fig.height = 7, fig.cap = "Figure G2. ACF of standardized residuals and of squared standardized residuals, and normal QQ-plot of standardized residuals, for the selected model of each company"}
+par(mfrow = c(2, 3), mar = c(4, 4, 3, 1))
+for (co in companies) {
+  f <- g_fits[[co]][[g_sel[[co]]]]
+  z <- as.numeric(residuals(f, standardize = TRUE))
+  # [1:30] drops lag 0 (always 1), which would otherwise squash the scale of the other bars
+  plot(acf(z,   lag.max = 30, plot = FALSE)[1:30], main = paste(co, "- ACF of z"))
+  plot(acf(z^2, lag.max = 30, plot = FALSE)[1:30], main = paste(co, "- ACF of z squared"))
+  qqnorm(z, main = paste(co, "- normal QQ-plot of z")); qqline(z, col = "red")
+}
+par(mfrow = c(1, 1))
+```
+
+**TODO (interpret Figure G2):** Bars inside the blue bands mean no significant autocorrelation. In the QQ-plot, points that leave the red line in the tails show that $z_t$ is still heavier-tailed than normal. That is expected because the selected model uses `sstd` errors, so the *normal* QQ-plot is not the right benchmark for the tails.
+
+### Sign-bias and stability tests
+
+```{r garch-sign-nyblom, results = "asis"}
+for (co in companies) {
+  f  <- g_fits[[co]][[g_sel[[co]]]]
+  sb <- signbias(f)
+  sb[] <- lapply(sb, function(col) if (is.numeric(col)) round(col, 4) else col)
+  print(kable(sb, caption = paste0("Table G7 (", co, "). Engle-Ng sign-bias test, ", g_sel[[co]],
+                                   " (H0: no leftover asymmetry in the response to shocks)")))
+  ny <- tryCatch(nyblom(f), error = function(e) NULL)
+  if (!is.null(ny)) {
+    cat("\n\n**", co, " - Nyblom stability test:** joint statistic = ", round(ny$JointStat, 3),
+        ", 5% critical value = ", round(ny$JointCritical[["5%"]], 3),
+        if (ny$JointStat > ny$JointCritical[["5%"]]) " (above the critical value: some parameters may not be stable over the sample).\n\n"
+        else " (below the critical value: no evidence of parameter instability).\n\n", sep = "")
+  }
+}
+```
+
+**TODO (interpret Table G7 and the Nyblom results):** A significant sign-bias test means the model has not fully captured asymmetric responses to shocks. A joint Nyblom statistic above the critical value hints that parameters changed over the decade (for example around the COVID period); mention it as a limitation if it happens.
+
+### News impact curves
+
+```{r garch-nic, fig.height = 4, fig.cap = "Figure G3. News impact curves: next-day conditional variance as a function of today's shock, selected model"}
+par(mfrow = c(1, 2))
+for (co in companies) {
+  ni <- newsimpact(object = g_fits[[co]][[g_sel[[co]]]])
+  plot(ni$zx, ni$zy, type = "l", lwd = 2, col = co_colours[[co]],
+       xlab = "Shock", ylab = "Conditional variance",
+       main = paste(co, "-", g_sel[[co]]))
+  abline(v = 0, lty = 2, col = "grey50")
+}
+par(mfrow = c(1, 1))
+```
+
+**TODO (interpret Figure G3):** If the left arm (negative shocks) is steeper than the right arm, bad news raises next-day volatility more than good news of the same size. A symmetric U shape means no asymmetry.
+
+## 30-trading-day volatility forecast
+
+The forecast is the model's expected **conditional standard deviation of daily returns** (in percent) for each of the 30 trading days after the last observation (29 December 2025). It describes how *uncertain* returns are expected to be, not whether prices will rise or fall. Annualised volatility is the daily value times $\sqrt{252}$.
+
+```{r garch-forecast}
+g_H  <- 30
+g_fc <- lapply(companies, function(co) ugarchforecast(g_fits[[co]][[g_sel[[co]]]], n.ahead = g_H))
+names(g_fc) <- companies
+
+g_fc_df <- do.call(rbind, lapply(companies, function(co)
+  data.frame(Company = co, Horizon = 1:g_H, Daily = as.numeric(sigma(g_fc[[co]])))))
+g_fc_df$Annualised <- g_fc_df$Daily * sqrt(252)
+
+# Table G8: selected horizons, both companies side by side
+g_fc_wide <- tidyr::pivot_wider(g_fc_df[g_fc_df$Horizon %in% c(1, 5, 10, 15, 20, 25, 30), ],
+                                names_from = Company, values_from = c(Daily, Annualised))
+kable(as.data.frame(g_fc_wide), digits = 3,
+      col.names = c("Trading days ahead", paste(companies, "daily (%)"), paste(companies, "annualised (%)")),
+      caption = "Table G8. Forecast conditional volatility at selected horizons (full 30-day path in Figure G4)")
+
+# Table G9: where the forecast starts and where it is heading
+g_last <- vapply(companies, function(co) tail(as.numeric(sigma(g_fits[[co]][[g_sel[[co]]]])), 1), numeric(1))
+g_lr   <- setNames(g_key[["Long-run daily vol (%)"]], g_key$Company)
+kable(data.frame(Company = companies,
+                 `Last fitted daily vol (%)` = unname(g_last[companies]),
+                 `Forecast, day 1 (%)`  = g_fc_df$Daily[g_fc_df$Horizon == 1][match(companies, g_fc_df$Company[g_fc_df$Horizon == 1])],
+                 `Forecast, day 30 (%)` = g_fc_df$Daily[g_fc_df$Horizon == g_H][match(companies, g_fc_df$Company[g_fc_df$Horizon == g_H])],
+                 `Long-run daily vol (%)` = unname(g_lr[companies]),
+                 check.names = FALSE),
+      digits = 3, caption = "Table G9. Current, forecast and long-run daily volatility")
+```
+
+```{r garch-forecast-plot}
+g_path <- rbind(data.frame(Company = companies, Horizon = 0, Daily = unname(g_last[companies])),
+                g_fc_df[, c("Company", "Horizon", "Daily")])
+g_lr_df <- data.frame(Company = companies, LongRun = unname(g_lr[companies]))
+
+ggplot(g_path, aes(Horizon, Daily, colour = Company)) +
+  geom_hline(data = g_lr_df, aes(yintercept = LongRun, colour = Company), linetype = "dashed", linewidth = 0.4) +
+  geom_line(linewidth = 0.9) + geom_point(size = 1.2) +
+  scale_colour_manual(values = co_colours) +
+  labs(title = "Figure G4. 30-trading-day-ahead volatility forecast for PLDT and Globe",
+       subtitle = "Solid = forecast daily volatility (day 0 = last fitted value); dashed = long-run level of each model",
+       x = "Trading days after 29 December 2025", y = "Conditional volatility (% per day)", colour = "Company",
+       caption = "Source: selected GARCH models in Table G4, estimated on 2016-2025 daily returns.") +
+  theme(legend.position = "bottom")
+```
+
+**TODO (interpret Tables G8, G9 and Figure G4):**
+
+- *What it represents:* the expected size of daily moves, not their direction.
+- *The pattern:* forecasts mean-revert toward the long-run level (dashed line). If current volatility is above the long-run level the path slopes down; if below, it slopes up. The speed is set by persistence (half-life, Table G5).
+- *Comparison:* the company with the higher path carries more day-to-day market risk over the next 30 trading days. State the gap in annualised terms (Table G8).
+- *Caveat:* the forecasts are model-based and uncertain, and are not investment advice or guaranteed outcomes. They assume the estimated parameters stay valid and cannot anticipate new events such as the December 2022 PLDT shock.
