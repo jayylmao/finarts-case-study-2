@@ -14,6 +14,7 @@ output:
   word_document:
     toc: true
     number_sections: true
+    reference_docx: reference.docx
 ---
 
 ```{r setup, include=FALSE}
@@ -27,6 +28,10 @@ invisible(lapply(pkgs, library, character.only = TRUE))
 
 theme_set(theme_minimal(base_size = 12))
 co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")
+```
+
+```{=openxml}
+<w:p><w:r><w:br w:type="page"/></w:r></w:p>
 ```
 
 # Executive summary
@@ -1023,7 +1028,13 @@ Some results are statistically strong but economically small. The lag-2 coeffici
 
 PLDT and Globe returns are stationary, almost unpredictable in direction, and strongly clustered in volatility. An ARMA(2,0) mean captures a small reversal effect in both. A GARCH-family model with Student-t errors is needed to describe their changing variance, and eGARCH is used for both. Neither stock shows a significant leverage effect. PLDT's model passes its diagnostics, while Globe's model leaves some ARCH and should be treated with more caution. Over the next 30 trading days, the models forecast a gradual rise in daily volatility for both stocks, with Globe higher than PLDT. These are in-sample model results and not investment advice.
 
-# References
+```{=openxml}
+<w:p><w:r><w:br w:type="page"/></w:r></w:p>
+```
+
+# References {-}
+
+::: {custom-style="Bibliography"}
 
 ABS-CBN News. (2021a, June 16). *DITO says 1 million subscribers milestone reached 3 months after launch*. https://news.abs-cbn.com/business/06/16/21/dito-1-million-subscribers
 
@@ -1062,3 +1073,4 @@ StockAnalysis.com. (2026a). *Globe Telecom, Inc. (PSE:GLO) dividend history* [Da
 StockAnalysis.com. (2026b). *PLDT Inc. (PSE:TEL) dividend history* [Data set]. https://stockanalysis.com/quote/pse/TEL/dividend
 
 SunStar. (2026, February 26). *PLDT hits record revenues, sustains free cash flow*. https://www.sunstar.com.ph/davao/business/pldt-hits-record-revenues-sustains-free-cash-flow
+:::
