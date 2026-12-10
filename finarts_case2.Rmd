@@ -17,7 +17,7 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+knitr::opts_chunk$set(echo = !knitr::pandoc_to("docx"), message = FALSE, warning = FALSE,
                       fig.width = 9, fig.height = 5, fig.align = "center")
 
 pkgs <- c("xts", "zoo", "dplyr", "tidyr", "ggplot2", "scales", "knitr", "tseries", "rugarch")
@@ -30,6 +30,8 @@ co_colours <- c(PLDT = "#C8102E", Globe = "#0033A0")
 ```
 
 # Executive summary
+
+We study daily log returns of PLDT and Globe Telecom from 2016 to 2025 (2,438 returns each). Both series are stationary and almost unpredictable in direction. An ARMA(2,0) mean equation fits both, but it explains under 1% of return variance. Volatility is the main finding. Both stocks show strong volatility clustering and fat tails, so we use an eGARCH model with skewed Student-t errors for both. Neither stock shows a significant leverage effect. Shocks to volatility last long, with half-lives of about 30 days for PLDT and 27 days for Globe. The 30-day forecast of daily volatility is 1.57% for PLDT and 1.78% for Globe. PLDT passes the variance diagnostics. Globe leaves some ARCH, so we treat its model with caution.
 
 # Industry and company background
 
@@ -941,6 +943,85 @@ Tables G8 and G9 and Figure G4 show the following.
 - *Caveat:* The forecasts are model-based and uncertain, and are not investment advice or guaranteed outcomes. They assume the estimated parameters stay valid (the Nyblom test hints that they may not), and they cannot anticipate new events such as the December 2022 PLDT shock, which would push volatility sharply above the path shown. Globe's model also leaves some ARCH structure in its residuals (Table G6), so its forecast should be treated with more caution than PLDT's.
 
 # Comparative analysis, limitations and conclusion
+
+## Comparison of PLDT and Globe
+
+```{r comparison}
+cf2   <- function(co) a_coef[a_coef$Company == co & a_coef$Parameter == "ar2", ]
+gk    <- function(co) g_key[g_key$Company == co, ]
+fcv   <- function(co, h, col = "Daily") g_fc_df[[col]][g_fc_df$Company == co & g_fc_df$Horizon == h]
+lm10  <- function(co) g_arch_tab[["LM statistic"]][g_arch_tab$Company == co & g_arch_tab$Lags == 10]
+adiag <- function(co, col) a_diag[[col]][a_diag$Company == co]
+gdiag <- function(co, col) g_diag[[col]][g_diag$Company == co]
+fmtp  <- function(p) ifelse(p < 0.001, "<0.001", sprintf("%.3f", p))
+two   <- function(f) c(PLDT = f("PLDT"), Globe = f("Globe"))
+
+cmp_tab <- data.frame(
+  Measure = c("Mean model",
+              "AR(2) coefficient (p-value)",
+              "Share of return variance explained by the mean model (%)",
+              "Ljung-Box p-value, ARMA residuals (10 lags)",
+              "ARCH-LM statistic, ARMA residuals (10 lags)",
+              "Selected variance model",
+              "Student-t shape (degrees of freedom)",
+              "GJR leverage term gamma (p-value)",
+              "eGARCH sign term alpha (p-value)",
+              "Persistence",
+              "Half-life of a volatility shock (trading days)",
+              "ARCH left in standardised residuals (ARCH-LM p-value)",
+              "Forecast daily volatility, day 1 (%)",
+              "Forecast daily volatility, day 30 (%)",
+              "Forecast annualised volatility, day 30 (%)",
+              "Long-run daily volatility (%)"),
+  PLDT = NA_character_, Globe = NA_character_, check.names = FALSE)
+for (co in c("PLDT", "Globe")) {
+  cmp_tab[[co]] <- c(
+    "ARMA(2,0)",
+    sprintf("%.3f (%s)", cf2(co)$Estimate, fmtp(cf2(co)[["p-value"]])),
+    sprintf("%.2f", 100 * a_r2[[co]]),
+    fmtp(adiag(co, "LB residuals (10)")),
+    sprintf("%.1f", lm10(co)),
+    gk(co)$Model,
+    sprintf("%.2f", gk(co)$shape),
+    sprintf("%.3f (%.2f)", gp_(co, "gjrGARCH_sstd", "gamma1", 1), gp_(co, "gjrGARCH_sstd", "gamma1", 4)),
+    sprintf("%.3f (%.2f)", gp_(co, "eGARCH_sstd", "alpha1", 1), gp_(co, "eGARCH_sstd", "alpha1", 4)),
+    sprintf("%.3f", gk(co)$Persistence),
+    sprintf("%.0f", gk(co)[["Half-life (days)"]]),
+    fmtp(gdiag(co, "ARCH-LM z (10)")),
+    sprintf("%.2f", fcv(co, 1)), sprintf("%.2f", fcv(co, 30)),
+    sprintf("%.1f", fcv(co, 30, "Annualised")),
+    sprintf("%.2f", gk(co)[["Long-run daily vol (%)"]]))
+}
+kable(cmp_tab, caption = "Table 12. Side-by-side comparison of the ARIMA and GARCH results")
+```
+
+**Mean equation (ARIMA).** The two companies have the same mean model. Both use ARMA(2,0) with $d = 0$, and both have a negative lag-2 coefficient (`r sprintf("%.3f", cf2("PLDT")$Estimate)` for PLDT and `r sprintf("%.3f", cf2("Globe")$Estimate)` for Globe), so a return is partly reversed two trading days later. The effect is stronger for PLDT. The mean model explains `r sprintf("%.2f", 100 * a_r2[["PLDT"]])`% of PLDT's return variance and `r sprintf("%.2f", 100 * a_r2[["Globe"]])`% of Globe's, which is almost nothing. For both stocks the residuals fail the test for constant variance. The ARCH-LM statistic at 10 lags is `r sprintf("%.0f", lm10("PLDT"))` for PLDT and `r sprintf("%.0f", lm10("Globe"))` for Globe, so ARCH effects are much stronger in Globe.
+
+**Variance equation (GARCH).** Both stocks need fat-tailed errors, with Student-t shape estimates of `r sprintf("%.1f", gk("PLDT")$shape)` for PLDT and `r sprintf("%.1f", gk("Globe")$shape)` for Globe. Both selected models are eGARCH, and neither stock shows a significant leverage effect, so bad news does not raise volatility more than good news in either series. The eGARCH gain comes from the size term and the log-variance form. Persistence is high for both, with a half-life of about `r sprintf("%.0f", gk("PLDT")[["Half-life (days)"]])` trading days for PLDT and `r sprintf("%.0f", gk("Globe")[["Half-life (days)"]])` for Globe. Globe's persistence depends on the specification. The plain sGARCH model gives `r sprintf("%.3f", gc_("Globe", "sGARCH_sstd", "Persistence"))` and a half-life of about `r sprintf("%.0f", gc_("Globe", "sGARCH_sstd", "HalfLife"))` days, so we report Globe's persistence with caution. Globe's forecast volatility is higher than PLDT's on day 1 and on day 30. PLDT passes the variance diagnostics. Globe does not pass them fully, and some ARCH remains in its standardised residuals.
+
+**Link to the shared industry.** The two firms sell similar products under the same regulator and macroeconomic conditions. Their daily returns have a correlation of `r round(rcor, 2)`, and both show fat tails, volatility clustering and large moves in March 2020. These similarities fit common industry and market factors, but this analysis cannot show that the industry causes them, because we did not model common factors. Some differences are firm-specific. PLDT's largest moves are two one-day falls tied to company news. Globe's largest move is a rally linked to the growth of its fintech unit.
+
+## What the results mean for investors and risk managers
+
+Daily returns of both stocks are close to unpredictable in direction, since the lag-2 effect is tiny. Their size is predictable, because volatility clusters and decays slowly. A risk manager should therefore scale risk limits to conditional volatility from a model like these, and not to a single sample standard deviation. After a calm period the model forecasts a gradual rise in volatility, and after a turbulent period it forecasts a slow decline. The Student-t results also matter. A normal distribution understates how often extreme days occur, so risk measures such as value at risk that assume normality would be too low in the tails. Globe's higher forecast volatility means that, at equal position sizes, it carries more daily risk than PLDT over the next 30 trading days.
+
+## Limitations
+
+- **In-sample results.** All estimates and diagnostics use the same 2016 to 2025 data. We did not test the forecasts against realised volatility.
+- **Model adequacy.** Globe's selected model leaves ARCH in the standardised residuals (Table G6) and shows positive sign bias (Table G7). The sGARCH alternative has the same problem, so the cause is not the choice between them.
+- **Model choice for Globe.** We chose eGARCH by hand because BIC favours sGARCH, and the two are close on AIC. The choice changes the persistence estimate, so Globe's long-run volatility depends on it.
+- **Parameter stability.** The Nyblom tests suggest that parameters were not constant over the decade, so one fixed model for ten years may be too simple. The COVID-19 period and PLDT's December 2022 shock are possible causes. We did not test this.
+- **Extreme days.** A few events, such as PLDT in February 2016 and December 2022 and Globe in August 2021, have a large influence on the estimates.
+- **Data.** We use daily closing prices from PSE Edge, adjusted for cash dividends with our own backward adjustment, because Yahoo Finance returned no data for PSE tickers. Thin trading can produce small price reversals that affect the lag-2 term.
+- **Forecast horizon.** A 30-day forecast is short relative to the half-lives, and long-run levels are sensitive to persistence close to 1.
+
+## Statistical evidence and economic importance
+
+Some results are statistically strong but economically small. The lag-2 coefficients are significant, yet the mean model explains less than 1% of return variance, and no investor could profit from a reversal of this size after trading costs. Other results are both statistically strong and economically important. The ARCH effects are large, the Student-t improvement is large, and Globe's higher forecast volatility changes the daily risk of a position in a visible way. The forecasts remain estimates and not certain outcomes.
+
+## Conclusion
+
+PLDT and Globe returns are stationary, almost unpredictable in direction, and strongly clustered in volatility. An ARMA(2,0) mean captures a small reversal effect in both. A GARCH-family model with Student-t errors is needed to describe their changing variance, and eGARCH is used for both. Neither stock shows a significant leverage effect. PLDT's model passes its diagnostics, while Globe's model leaves some ARCH and should be treated with more caution. Over the next 30 trading days, the models forecast a gradual rise in daily volatility for both stocks, with Globe higher than PLDT. These are in-sample model results and not investment advice.
 
 # References
 
